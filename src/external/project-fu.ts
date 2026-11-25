@@ -1,15 +1,16 @@
 import { Image, WeaponCategory } from "../pdf/model/common";
 
+/* eslint-disable @typescript-eslint/no-namespace */
 declare global {
 	const game: {
-		packs: any;
+		packs: { get(id: string): CompendiumPack | undefined };
 		folders: Collection<Folder>;
 		user: { isGM: boolean };
 		items: Collection<Item>;
 		version: string;
 	};
 	const Hooks: {
-		on(s: "renderSettings", f: (app: unknown, html: JQuery | HTMLElement) => unknown): null;
+		on(s: "renderSettings", f: (app: unknown, html: HTMLElement | ArrayLike<HTMLElement>) => unknown): null;
 	};
 	const Folder: { create(payload: { name: string; type: string; folder?: string }): Promise<Folder> };
 	const Item: { create<T extends Item>(payload: T): Promise<T & Document> };
@@ -75,9 +76,9 @@ declare global {
 				top: number;
 				left: number;
 			}>;
-			actions: Record<string, (this: any, event: PointerEvent, target: HTMLElement) => unknown>;
+			actions: Record<string, (this: never, event: PointerEvent, target: HTMLElement) => unknown>;
 			form: Partial<{
-				handler: (this: any, event: Event, form: HTMLFormElement, formData: FormDataExtended) => unknown;
+				handler: (this: never, event: Event, form: HTMLFormElement, formData: FormDataExtended) => unknown;
 				submitOnChange: boolean;
 				closeOnSubmit: boolean;
 			}>;
@@ -100,6 +101,16 @@ declare global {
 		): TBase & { PARTS: Record<string, HandlebarsTemplatePart> };
 	}
 }
+/* eslint-enable @typescript-eslint/no-namespace */
+
+type CompendiumIndexEntry = { _id: string; name: string; flags?: { core?: { sourceId?: string } } };
+
+type CompendiumPack = {
+	getIndex(options?: { fields?: string[] }): Promise<Collection<CompendiumIndexEntry>>;
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	getDocument(id: string): Promise<{ toObject(): any }>;
+	getSingleItemByFuid?(fuid: string): Promise<FUItem | null>;
+};
 
 type Folder = {
 	_id: string;
@@ -211,7 +222,13 @@ export const saveImage = async (img: Image, name: string, imagePath: string): Pr
 				});
 			});
 			if (blob) {
-				const result = await getFilePicker().upload("data", path, new File([blob], name), {}, { notify: false });
+				const result = await getFilePicker().upload(
+					"data",
+					path,
+					new File([blob], name),
+					{},
+					{ notify: false },
+				);
 				if (result && typeof result === "object" && "path" in result && typeof result.path === "string") {
 					return result.path;
 				}

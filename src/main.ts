@@ -47,6 +47,29 @@
 import { FultimatorImportApplication } from "./apps/import-fultimator";
 import { bookTypes, ImportPDFApplication } from "./apps/import-pdf";
 
+const openPdfImporter = () => {
+	const application = new ImportPDFApplication({
+		pdfPath: "",
+		actorImagePath: "extracted",
+		itemImagePath: "extracted",
+		bookType: "FUCR",
+		parseResults: [],
+		inProgress: false,
+		bookTypes,
+	});
+	application.render({ force: true });
+};
+
+const openFultimatorImporter = () => {
+	const application = new FultimatorImportApplication({
+		text: "",
+		dataType: undefined,
+		inProgress: false,
+		preferCompendium: true,
+	});
+	application.render({ force: true });
+};
+
 Hooks.on("renderSettings", async (_app, html) => {
 	if (!game.user.isGM) {
 		return;
@@ -69,70 +92,30 @@ Hooks.on("renderSettings", async (_app, html) => {
 					<i class="fa-solid fa-cloud-download"></i>
 					Import Fultimator
 				</button>
-            </section>
-        `;
+			</section>
+		`;
 
-		template.content.querySelector("[data-action=openPdfImporter]")!.addEventListener("click", () => {
-			const application = new ImportPDFApplication({
-				pdfPath: "",
-				actorImagePath: "extracted",
-				itemImagePath: "extracted",
-				bookType: "FUCR",
-				parseResults: [],
-				inProgress: false,
-				bookTypes,
-			});
-			application.render({ force: true });
-		});
-
-		template.content.querySelector("[data-action=openFultimatorImporter]")!.addEventListener("click", () => {
-			const application = new FultimatorImportApplication({
-				text: "",
-				dataType: undefined,
-				inProgress: false,
-				preferCompendium: true,
-			});
-			application.render({ force: true });
-		});
+		template.content.querySelector("[data-action=openPdfImporter]")!.addEventListener("click", openPdfImporter);
+		template.content
+			.querySelector("[data-action=openFultimatorImporter]")!
+			.addEventListener("click", openFultimatorImporter);
 
 		(html as HTMLElement).querySelector("#settings > section.documentation.flexcol")?.after(template.content);
 	} else {
 		// FoundryVTT V12 and earlier Compatibility
-		const $html = html as JQuery;
-		const htmlElement = $html[0];
+		const htmlElement = (html as ArrayLike<HTMLElement>)[0];
 		const header = document.createElement("h2");
-		header.appendChild(new Text("FU Importer"));
+		header.append("FU Importer");
 		const importPDFButton = document.createElement("button");
 		importPDFButton.type = "button";
 		importPDFButton.append("Import PDF");
-		importPDFButton.addEventListener("click", () => {
-			const application = new ImportPDFApplication({
-				pdfPath: "",
-				actorImagePath: "extracted",
-				itemImagePath: "extracted",
-				bookType: "FUCR",
-				parseResults: [],
-				inProgress: false,
-				bookTypes,
-			});
-			application.render({ force: true });
-		});
-
+		importPDFButton.addEventListener("click", openPdfImporter);
 		const importFultimatorButton = document.createElement("button");
 		importFultimatorButton.type = "button";
 		importFultimatorButton.append("Import Fultimator");
-		importFultimatorButton.addEventListener("click", () => {
-			const application = new FultimatorImportApplication({
-				text: "",
-				dataType: undefined,
-				inProgress: false,
-				preferCompendium: true,
-			});
-			application.render({ force: true });
-		});
+		importFultimatorButton.addEventListener("click", openFultimatorImporter);
 		const div = document.createElement("div");
-		div.appendChild(importPDFButton);
-		div.appendChild(importFultimatorButton);
+		div.append(importPDFButton, importFultimatorButton);
 		htmlElement.querySelector("#settings-documentation")?.after(header, div);
 	}
 });

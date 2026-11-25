@@ -21,6 +21,7 @@
       }
     ],
     "strictNullChecks": true,
-    "types": ["jest", "jquery"]
+    "skipLibCheck": true,
+    "types": ["jest"]
   }
 }

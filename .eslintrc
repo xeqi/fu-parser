@@ -17,6 +17,17 @@
 		"plugin:@typescript-eslint/recommended",
 		"plugin:prettier/recommended"
 	],
+	"overrides": [
+		{
+			"files": ["*.cjs"],
+			"env": {
+				"node": true
+			},
+			"rules": {
+				"@typescript-eslint/no-var-requires": "off"
+			}
+		}
+	],
 	"rules": {
 		"prettier/prettier": "warn",
 		"@typescript-eslint/no-unused-vars": [
