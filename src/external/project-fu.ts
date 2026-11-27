@@ -1,4 +1,5 @@
 import { Image, WeaponCategory } from "../pdf/model/common";
+import { adaptSpellSystem } from "./system-compat";
 
 /* eslint-disable @typescript-eslint/no-namespace */
 declare global {
@@ -9,6 +10,7 @@ declare global {
 		items: Collection<Item>;
 		version: string;
 	};
+	const CONFIG: { Item?: { dataModels?: Record<string, unknown> } };
 	const Hooks: {
 		on(s: "renderSettings", f: (app: unknown, html: HTMLElement | ArrayLike<HTMLElement>) => unknown): null;
 	};
@@ -146,6 +148,21 @@ type Collection<Q> = {
 	find(f: (q: Q) => boolean): Q | null;
 };
 
+export type SpellSystem = Extract<FUItem, { type: "spell" }>["system"];
+
+// projectfu 5.x (Foundry v14) restricts spell duration to fixed choices; older versions take free text.
+const getSpellDurationChoices = (): string[] | null => {
+	if (typeof CONFIG === "undefined") return null;
+	type SpellModel = { schema?: { fields?: { duration?: { fields?: { value?: { choices?: unknown } } } } } };
+	const model = CONFIG.Item?.dataModels?.spell as SpellModel | undefined;
+	const choices = model?.schema?.fields?.duration?.fields?.value?.choices;
+	if (Array.isArray(choices)) return choices.map(String);
+	if (choices && typeof choices === "object") return Object.keys(choices);
+	return null;
+};
+
+export const adaptSpell = (system: SpellSystem): SpellSystem => adaptSpellSystem(system, getSpellDurationChoices());
+
 export const getFolder = async (folders: readonly string[], type: string) => {
 	let folder: Folder | null = null;
 	for (const folderName of folders) {
@@ -242,16 +259,7 @@ export const saveImage = async (img: Image, name: string, imagePath: string): Pr
 
 export type ATTR = "mig" | "wlp" | "dex" | "ins";
 export type CATEGORY =
-	| "arcane"
-	| "bow"
-	| "flail"
-	| "firearm"
-	| "spear"
-	| "thrown"
-	| "heavy"
-	| "dagger"
-	| "brawling"
-	| "sword";
+	"arcane" | "bow" | "flail" | "firearm" | "spear" | "thrown" | "heavy" | "dagger" | "brawling" | "sword";
 
 type DamageType = "physical" | "air" | "bolt" | "dark" | "earth" | "fire" | "ice" | "light" | "poison";
 
@@ -534,6 +542,7 @@ export type FUItem = Item &
 						duration: { value: string };
 						isOffensive: { value: boolean };
 						quality: { value: string };
+						opportunity?: string;
 						summary?: { value: string };
 						traits?: string[];
 					};

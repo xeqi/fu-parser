@@ -17,7 +17,7 @@ import {
 	PCArmor,
 	PCAccessory,
 } from "../external/fultimator";
-import { ATTR, CATEGORY, FUActor, FUItem, FUActorPC, VehicleFrameFeature } from "../external/project-fu";
+import { ATTR, CATEGORY, FUActor, FUItem, FUActorPC, VehicleFrameFeature, adaptSpell } from "../external/project-fu";
 import { DamageType } from "../pdf/model/common";
 
 const mapAttribute = (attr: string | undefined): ATTR => {
@@ -481,8 +481,8 @@ const importFultimatorCustomWeapon = async (data: PCCustomWeapon) => {
 					value: 5 + (data.secondDamageModifier ?? 0) + secondaryModifiers.damageBonus,
 					type: mapDamageType(
 						data.secondOverrideDamageType
-							? data.secondCustomDamageType ?? data.type
-							: data.secondSelectedType ?? data.type,
+							? (data.secondCustomDamageType ?? data.type)
+							: (data.secondSelectedType ?? data.type),
 					),
 				},
 				type: secondaryRange,
@@ -2081,7 +2081,7 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 					return {
 						type: "spell",
 						name: spellName,
-						system: {
+						system: adaptSpell({
 							cost: {
 								resource: "mp",
 								amount: mpCostResult.amount,
@@ -2112,7 +2112,7 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 							weight: { value: 1 },
 							quality: { value: "" },
 							summary: { value: pcSpell.isMagisphere ? "Magisphere" : "" },
-						},
+						}),
 					};
 				}),
 			);
@@ -2423,8 +2423,8 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 						value: 5 + (customWeapon.secondDamageModifier ?? 0) + secondaryModifiers.damageBonus,
 						type: mapDamageType(
 							customWeapon.secondOverrideDamageType
-								? customWeapon.secondCustomDamageType ?? customWeapon.type
-								: customWeapon.secondSelectedType ?? customWeapon.type,
+								? (customWeapon.secondCustomDamageType ?? customWeapon.type)
+								: (customWeapon.secondSelectedType ?? customWeapon.type),
 						),
 					},
 					type: secondaryRange,
@@ -2607,9 +2607,21 @@ const importFultimatorNPC = async (data: Npc) => {
 				},
 			},
 			attributes: {
-				dex: { base: attrDie(data.attributes.dexterity), current: attrDie(data.attributes.dexterity), bonus: 0 as const },
-				ins: { base: attrDie(data.attributes.insight), current: attrDie(data.attributes.insight), bonus: 0 as const },
-				mig: { base: attrDie(data.attributes.might), current: attrDie(data.attributes.might), bonus: 0 as const },
+				dex: {
+					base: attrDie(data.attributes.dexterity),
+					current: attrDie(data.attributes.dexterity),
+					bonus: 0 as const,
+				},
+				ins: {
+					base: attrDie(data.attributes.insight),
+					current: attrDie(data.attributes.insight),
+					bonus: 0 as const,
+				},
+				mig: {
+					base: attrDie(data.attributes.might),
+					current: attrDie(data.attributes.might),
+					bonus: 0 as const,
+				},
 				wlp: { base: attrDie(data.attributes.will), current: attrDie(data.attributes.will), bonus: 0 as const },
 			},
 			derived: {
@@ -2635,12 +2647,8 @@ const importFultimatorNPC = async (data: Npc) => {
 			phases: { value: phases || 0 },
 			multipart: { value: data.multipart || "" },
 			rank: {
-				value: (data.rank && /champion/.test(data.rank) ? "champion" : data.rank ?? "soldier") as
-					| "soldier"
-					| "elite"
-					| "champion"
-					| "companion"
-					| "custom",
+				value: (data.rank && /champion/.test(data.rank) ? "champion" : (data.rank ?? "soldier")) as
+					"soldier" | "elite" | "champion" | "companion" | "custom",
 				replacedSoldiers: data.rank && /champion/.test(data.rank) ? Number(data.rank.slice(-1)) : 1,
 			},
 			...(data.role ? { role: { value: data.role } } : {}),
@@ -2684,12 +2692,7 @@ const importFultimatorNPC = async (data: Npc) => {
 					value: Math.floor(data.lvl / 10) + companionBonus + flatHit,
 				},
 				damage: {
-					value:
-						Math.floor(data.lvl / 20) * 5 +
-						5 +
-						(attack.extraDamage ? 5 : 0) +
-						companionBonus +
-						flatDmg,
+					value: Math.floor(data.lvl / 20) * 5 + 5 + (attack.extraDamage ? 5 : 0) + companionBonus + flatDmg,
 				},
 				type: { value: isRangedRange(attack.range) ? "ranged" : "melee" },
 				damageType: { value: mapElement(element) },
@@ -2754,7 +2757,7 @@ const importFultimatorNPC = async (data: Npc) => {
 		return {
 			type: "spell" as const,
 			name: spell.name != "" ? spell.name : "Unnamed Spell",
-			system: {
+			system: adaptSpell({
 				cost: {
 					resource: "mp",
 					amount: mpCostResult.amount,
@@ -2784,7 +2787,7 @@ const importFultimatorNPC = async (data: Npc) => {
 				isBehavior: false,
 				weight: { value: 1 },
 				quality: { value: "" },
-			},
+			}),
 		};
 	});
 

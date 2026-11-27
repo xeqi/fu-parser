@@ -12,7 +12,7 @@ import {
 	STAT_MAPPING,
 	StatusEffect,
 } from "./common";
-import { FUActor, FUItem } from "../../external/project-fu";
+import { FUActor, FUItem, adaptSpell } from "../../external/project-fu";
 
 export type BeastRank = "soldier" | "elite" | "champion" | "companion" | "custom";
 
@@ -256,7 +256,7 @@ export function beastToFuActor(
 			return {
 				type: "spell" as const,
 				name: spell.name,
-				system: {
+				system: adaptSpell({
 					cost: {
 						resource: "mp",
 						amount: amount,
@@ -293,7 +293,7 @@ export function beastToFuActor(
 					weight: { value: 1 },
 					quality: { value: spell.opportunity || ("" as const) },
 					...(traits.length > 0 && { traits }),
-				},
+				}),
 			};
 		}),
 		...b.otherActions.map((oa): FUItem => {
