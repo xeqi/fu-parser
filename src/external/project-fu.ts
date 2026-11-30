@@ -261,7 +261,8 @@ export type ATTR = "mig" | "wlp" | "dex" | "ins";
 export type CATEGORY =
 	"arcane" | "bow" | "flail" | "firearm" | "spear" | "thrown" | "heavy" | "dagger" | "brawling" | "sword";
 
-type DamageType = "physical" | "air" | "bolt" | "dark" | "earth" | "fire" | "ice" | "light" | "poison";
+// "untyped" exists in every supported projectfu release (2.4.0+).
+type DamageType = "untyped" | "physical" | "air" | "bolt" | "dark" | "earth" | "fire" | "ice" | "light" | "poison";
 
 type Base = {
 	description: string;

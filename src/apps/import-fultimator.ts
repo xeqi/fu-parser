@@ -1,4 +1,4 @@
-import { json } from "typia";
+import { assert, json } from "typia";
 import {
 	Affinities,
 	Attributes,
@@ -16,9 +16,12 @@ import {
 	PCShield,
 	PCArmor,
 	PCAccessory,
-} from "../external/fultimator";
+} from "../external/fultimator-legacy";
+import { NpcV2, PlayerV2, isFultimatorV2, normalizeNpcV2, normalizePlayerV2 } from "../external/fultimator";
 import { ATTR, CATEGORY, FUActor, FUItem, FUActorPC, VehicleFrameFeature, adaptSpell } from "../external/project-fu";
-import { DamageType } from "../pdf/model/common";
+import { DamageType as PdfDamageType } from "../pdf/model/common";
+
+type DamageType = PdfDamageType | "untyped";
 
 const mapAttribute = (attr: string | undefined): ATTR => {
 	const attrMap: Record<string, ATTR> = {
@@ -113,6 +116,7 @@ const ELEMENTS_MAPPING: Record<Elements, DamageType> = {
 	ice: "ice",
 	light: "light",
 	poison: "poison",
+	untyped: "untyped",
 };
 
 const lookupAffinity = (affinity?: Affinities) => {
@@ -803,34 +807,38 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 	);
 
 	const heroicItems = await Promise.all(
-		(data.classes || []).map(async (cls): Promise<FUItem | null> => {
-			if (!cls.heroic || cls.lvl < 10) return null;
-			const heroicName = getName(cls.heroic.name, "Unnamed Heroic Skill");
-			if (preferCompendium) {
-				const compendium = game.packs.get("projectfu.heroic-skills");
-				if (compendium) {
-					const index = await compendium.getIndex({ fields: ["name"] });
-					const match = index.find((e: { name: string }) => e.name === heroicName);
-					if (match) {
-						const doc = await compendium.getDocument(match._id);
-						const item = doc.toObject();
-						item.system.subtype = { value: "skill" };
-						item.system.class = { value: cls.name };
-						return item as FUItem;
+		(data.classes || []).flatMap((cls) =>
+			(Array.isArray(cls.heroic) ? cls.heroic : cls.heroic ? [cls.heroic] : []).map(
+				async (heroic): Promise<FUItem | null> => {
+					if (cls.lvl < 10) return null;
+					const heroicName = getName(heroic.name, "Unnamed Heroic Skill");
+					if (preferCompendium) {
+						const compendium = game.packs.get("projectfu.heroic-skills");
+						if (compendium) {
+							const index = await compendium.getIndex({ fields: ["name"] });
+							const match = index.find((e: { name: string }) => e.name === heroicName);
+							if (match) {
+								const doc = await compendium.getDocument(match._id);
+								const item = doc.toObject();
+								item.system.subtype = { value: "skill" };
+								item.system.class = { value: cls.name };
+								return item as FUItem;
+							}
+						}
 					}
-				}
-			}
-			// Fallback if not found in compendium
-			return {
-				type: "heroic",
-				name: heroicName,
-				system: {
-					subtype: { value: "skill" },
-					class: { value: cls.name },
-					description: parseMarkdown(cls.heroic.description),
+					// Fallback if not found in compendium
+					return {
+						type: "heroic",
+						name: heroicName,
+						system: {
+							subtype: { value: "skill" },
+							class: { value: cls.name },
+							description: parseMarkdown(heroic.description),
+						},
+					};
 				},
-			};
-		}),
+			),
+		),
 	).then((results) => results.filter(Boolean) as FUItem[]);
 
 	// Helper function for FUID-based compendium lookup
@@ -2448,7 +2456,7 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 		quirkItems.push(
 			...quirks.map((quirk) => ({
 				type: "optionalFeature" as const,
-				name: quirk.name !== "" ? quirk.name : "Unnamed quirk",
+				name: quirk.name || "Unnamed quirk",
 				system: {
 					optionalType: "projectfu.quirk",
 					data: { description: parseMarkdown(quirk.description || "") + "<br>" + (quirk.effect || "") },
@@ -2647,8 +2655,12 @@ const importFultimatorNPC = async (data: Npc) => {
 			phases: { value: phases || 0 },
 			multipart: { value: data.multipart || "" },
 			rank: {
-				value: (data.rank && /champion/.test(data.rank) ? "champion" : (data.rank ?? "soldier")) as
-					"soldier" | "elite" | "champion" | "companion" | "custom",
+				// Project FU has no group vehicle rank, so those come in as custom.
+				value: (data.rank === "groupvehicle"
+					? "custom"
+					: data.rank && /champion/.test(data.rank)
+						? "champion"
+						: (data.rank ?? "soldier")) as "soldier" | "elite" | "champion" | "companion" | "custom",
 				replacedSoldiers: data.rank && /champion/.test(data.rank) ? Number(data.rank.slice(-1)) : 1,
 			},
 			...(data.role ? { role: { value: data.role } } : {}),
@@ -2940,12 +2952,18 @@ export class FultimatorImportApplication extends foundry.applications.api.Handle
 
 			try {
 				switch (this.object.dataType) {
-					case DataType.Npc:
-						this.object.parse = json.assertParse<Npc>(this.object.text);
+					case DataType.Npc: {
+						const raw: unknown = JSON.parse(this.object.text);
+						this.object.parse = isFultimatorV2(raw) ? normalizeNpcV2(assert<NpcV2>(raw)) : assert<Npc>(raw);
 						break;
-					case DataType.Pc:
-						this.object.parse = json.assertParse<Player>(this.object.text);
+					}
+					case DataType.Pc: {
+						const raw: unknown = JSON.parse(this.object.text);
+						this.object.parse = isFultimatorV2(raw)
+							? normalizePlayerV2(assert<PlayerV2>(raw))
+							: assert<Player>(raw);
 						break;
+					}
 					case DataType.PCWeapon:
 						this.object.parse = json.assertParse<PCWeapon>(this.object.text);
 						break;
