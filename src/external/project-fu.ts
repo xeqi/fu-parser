@@ -199,11 +199,17 @@ export const saveImage = async (img: Image, name: string, imagePath: string): Pr
 	}
 	try {
 		const canvas = document.createElement("canvas");
-		canvas.width = img.width;
-		canvas.height = img.height;
+		const enlargeIcon = img.width === 16 && img.height === 16;
+		canvas.width = enlargeIcon ? 256 : img.width;
+		canvas.height = enlargeIcon ? 256 : img.height;
 		const ctx = canvas.getContext("2d");
 		if (ctx !== null && "bitmap" in img) {
-			ctx.drawImage(img.bitmap as ImageBitmap, 0, 0);
+			if (enlargeIcon) {
+				ctx.imageSmoothingEnabled = false;
+				ctx.drawImage(img.bitmap as ImageBitmap, 0, 0, canvas.width, canvas.height);
+			} else {
+				ctx.drawImage(img.bitmap as ImageBitmap, 0, 0);
+			}
 
 			const blob = await new Promise<Blob | null>(function (resolve, _reject) {
 				canvas.toBlob(function (blob) {

@@ -1,6 +1,6 @@
 import { ItemWithImageToken } from "../lexers/token";
 import { Shield } from "../model/shield";
-import { convertCosts, isMartial, convertDashOrNumber, parseDescription } from "../parsers-commons";
+import { convertCosts, isMartial, convertDashOrNumber, integerStat, parseDescription } from "../parsers-commons";
 
 export function parseShield(shieldToken: ItemWithImageToken): Shield {
 	const shieldStringTokens = shieldToken.strings.map((token) => token.string);
@@ -9,9 +9,9 @@ export function parseShield(shieldToken: ItemWithImageToken): Shield {
 
 	const indexShift = martial ? 1 : 0;
 	const cost = convertCosts(shieldStringTokens[1 + indexShift]);
-	const def = convertDashOrNumber(shieldStringTokens[2 + indexShift]);
-	const mdef = convertDashOrNumber(shieldStringTokens[3 + indexShift]);
-	const init = convertDashOrNumber(shieldStringTokens[4 + indexShift]);
+	const def = integerStat(name, "DEF", shieldStringTokens[2 + indexShift], convertDashOrNumber);
+	const mdef = integerStat(name, "M.DEF", shieldStringTokens[3 + indexShift], convertDashOrNumber);
+	const init = integerStat(name, "INIT", shieldStringTokens[4 + indexShift], convertDashOrNumber);
 	const description = parseDescription(
 		shieldToken.strings.slice(5 + indexShift).filter((token) => token.string !== "No Quality."),
 	);

@@ -1,6 +1,6 @@
 import { Image } from "./common";
 import { FUItem } from "../../external/project-fu";
-import { isDash } from "../parsers-commons";
+import { isDash, toNumber } from "../parsers-commons";
 
 export type Armor = {
 	image: Image;
@@ -14,13 +14,14 @@ export type Armor = {
 };
 
 export const convertDef = (prefix: string) => (s: string) => {
-	if (s.startsWith(prefix + " size")) {
-		const num = s.slice(10);
-		return num === "" ? 0 : Number(num);
-	} else if (s.startsWith(prefix + " die")) {
-		const num = s.slice(9);
-		return num === "" ? 0 : Number(num);
-	} else return isDash(s) ? 0 : Number(s);
+	for (const suffix of [" size", " die"]) {
+		const label = prefix + suffix;
+		if (s.startsWith(label)) {
+			const num = s.slice(label.length).trim();
+			return num === "" ? 0 : toNumber(num);
+		}
+	}
+	return isDash(s) ? 0 : toNumber(s);
 };
 
 export function armorToFuItem(data: Armor, imagePath: string, folderId: string, source: string): FUItem {
