@@ -29,38 +29,120 @@ export type ParseResult = { page: number } & (
 	| { type: "too many"; count: number; errors: { found: string; error: string; distance: number }[] }
 );
 
-const parsePdf = async (pdfPath: string, bookType: BookType): Promise<[ParseResult[], () => Promise<void>]> => {
-	const [withPage, destroy] = await tokenizePDF(pdfPath);
+const parsePdf = async (
+	pdfPath: string,
+	bookType: BookType,
+	signal: AbortSignal,
+): Promise<[ParseResult[], () => Promise<void>]> => {
+	const [withPage, destroy] = await tokenizePDF(pdfPath, signal);
+	const cleanups = new Set<() => boolean>();
+	let disposed = false;
+	let destroying: Promise<void> | undefined;
+	const dispose = () =>
+		(destroying ??= (async () => {
+			disposed = true;
+			for (const cleanup of cleanups) {
+				try {
+					cleanup();
+				} catch (error) {
+					console.error("Could not release PDF page", error);
+				}
+			}
+			await destroy();
+		})());
+	const trackedWithPage: typeof withPage = async (pageNum, f) => {
+		if (disposed) throw new DOMException("PDF import cancelled", "AbortError");
+		const [result, cleanup] = await withPage(pageNum, f);
+		let cleaned = false;
+		let cleanupResult = false;
+		const release = () => {
+			if (!cleaned) {
+				cleaned = true;
+				cleanups.delete(release);
+				cleanupResult = cleanup();
+			}
+			return cleanupResult;
+		};
+		if (disposed) {
+			try {
+				release();
+			} catch (error) {
+				console.error("Could not release PDF page", error);
+			}
+			throw new DOMException("PDF import cancelled", "AbortError");
+		}
+		cleanups.add(release);
+		return [result, release];
+	};
+	let onAbort: () => void;
+	const aborted = new Promise<never>((_, reject) => {
+		onAbort = () => {
+			void dispose().catch((error) => console.error("Could not release PDF document", error));
+			reject(new DOMException("PDF import cancelled", "AbortError"));
+		};
+		if (signal.aborted) onAbort();
+		else signal.addEventListener("abort", onAbort, { once: true });
+	});
 
-	switch (bookType) {
-		case "FUCR_LEGACY":
-			return [await importCoreRulebook(withPage), destroy];
-		case "FUCR":
-			return [
-				[
-					...(await importItems(withPage, bookType)),
-					...(await importCoreBasicEquipment(withPage)),
-					...(await importCoreBestiary(withPage)),
-				],
-				destroy,
-			];
-		case "FUHF":
-			return [
-				[...(await importItems(withPage, bookType)), ...(await importHighFantasyBestiary(withPage))],
-				destroy,
-			];
-		case "FUTF":
-			return [
-				[...(await importItems(withPage, bookType)), ...(await importTechnoFantasyBestiary(withPage))],
-				destroy,
-			];
-		case "FUNF":
-			return [
-				[...(await importItems(withPage, bookType)), ...(await importNaturalFantasyBestiary(withPage))],
-				destroy,
-			];
-		case "FUBA":
-			return [await importBestiaryVol1(withPage), destroy];
+	try {
+		const parsing = (async (): Promise<ParseResult[]> => {
+			switch (bookType) {
+				case "FUCR_LEGACY":
+					return importCoreRulebook(trackedWithPage);
+				case "FUCR":
+					return [
+						...(await importItems(trackedWithPage, bookType)),
+						...(await importCoreBasicEquipment(trackedWithPage)),
+						...(await importCoreBestiary(trackedWithPage)),
+					];
+				case "FUHF":
+					return [
+						...(await importItems(trackedWithPage, bookType)),
+						...(await importHighFantasyBestiary(trackedWithPage)),
+					];
+				case "FUTF":
+					return [
+						...(await importItems(trackedWithPage, bookType)),
+						...(await importTechnoFantasyBestiary(trackedWithPage)),
+					];
+				case "FUNF":
+					return [
+						...(await importItems(trackedWithPage, bookType)),
+						...(await importNaturalFantasyBestiary(trackedWithPage)),
+					];
+				case "FUBA":
+					return importBestiaryVol1(trackedWithPage);
+			}
+		})();
+		return [await Promise.race([parsing, aborted]), dispose];
+	} catch (error) {
+		try {
+			await dispose();
+		} catch (cleanupError) {
+			console.error("Could not release PDF document", cleanupError);
+		}
+		throw error;
+	} finally {
+		signal.removeEventListener("abort", onAbort!);
+	}
+};
+
+const releasePDFResources = async (results: ParseResult[], destroy?: () => Promise<void>) => {
+	const cleanups = new Set(
+		results.filter((result): result is Extract<ParseResult, { type: "success" }> => result.type === "success")
+			.map((result) => result.cleanup),
+	);
+	for (const cleanup of cleanups) {
+		try {
+			cleanup();
+		} catch (error) {
+			console.error("Could not release PDF page", error);
+		}
+	}
+	try {
+		await destroy?.();
+	} catch (error) {
+		console.error("Could not release PDF document", error);
 	}
 };
 
@@ -93,6 +175,9 @@ export class ImportPDFApplication extends foundry.applications.api.HandlebarsApp
 	foundry.applications.api.ApplicationV2,
 ) {
 	object: ImportPDFData;
+	#previewGeneration = 0;
+	#previewAbort?: AbortController;
+	#closed = false;
 
 	constructor(object: ImportPDFData, options?: Partial<foundry.applications.api.ApplicationConfiguration>) {
 		super(options);
@@ -132,6 +217,7 @@ export class ImportPDFApplication extends foundry.applications.api.HandlebarsApp
 		_form: HTMLFormElement,
 		formData: FormDataExtended,
 	) {
+		if (this.#closed || this.object.inProgress) return;
 		const data = formData.object as ImportPDFSubmissionData;
 		if (data.actorImagePath != this.object.actorImagePath) {
 			this.object.actorImagePath = data.actorImagePath;
@@ -145,31 +231,57 @@ export class ImportPDFApplication extends foundry.applications.api.HandlebarsApp
 		}
 
 		if (data.pdfPath != this.object.pdfPath || data.bookType != this.object.bookType) {
-			this.cleanupPDFResources();
+			const generation = ++this.#previewGeneration;
+			this.#previewAbort?.abort();
+			this.#previewAbort = undefined;
+			const cleanup = this.cleanupPDFResources();
 			this.object.pdfPath = data.pdfPath;
 			this.object.bookType = data.bookType;
+			const { pdfPath, bookType } = this.object;
 			this.render();
-			if (this.object.pdfPath !== "") {
-				const [results, destroy] = await parsePdf(this.object.pdfPath, this.object.bookType);
-				this.object.parseResults = results;
-				this.object.destroy = destroy;
+			await cleanup;
+			if (this.#closed || generation !== this.#previewGeneration) return;
+			if (pdfPath !== "") {
+				const controller = new AbortController();
+				this.#previewAbort = controller;
+				try {
+					const [results, destroy] = await parsePdf(pdfPath, bookType, controller.signal);
+					if (this.#closed || generation !== this.#previewGeneration) {
+						await releasePDFResources(results, destroy);
+						return;
+					}
+					this.object.parseResults = results;
+					this.object.destroy = destroy;
+				} catch (error) {
+					if (this.#closed || generation !== this.#previewGeneration) return;
+					throw error;
+				} finally {
+					if (this.#previewAbort === controller) this.#previewAbort = undefined;
+				}
 			}
 		}
 		this.render();
 	}
 
 	static async #onImport(this: ImportPDFApplication) {
+		if (this.#closed || this.object.inProgress || this.object.parseResults.length === 0) return;
 		this.object.inProgress = true;
 		this.render();
-		const actorImagePath = normalizeImagePath(this.object.actorImagePath);
-		const itemImagePath = normalizeImagePath(this.object.itemImagePath);
-		for (const p of this.object.parseResults) {
-			if (p.type === "success") {
-				const imagePath = p.isActor ? actorImagePath : itemImagePath;
-				await p.save(imagePath);
+		try {
+			const actorImagePath = normalizeImagePath(this.object.actorImagePath);
+			const itemImagePath = normalizeImagePath(this.object.itemImagePath);
+			for (const p of this.object.parseResults) {
+				if (p.type === "success") {
+					const imagePath = p.isActor ? actorImagePath : itemImagePath;
+					await p.save(imagePath);
+				}
 			}
+			if (!this.#closed) await this.close();
+		} finally {
+			this.object.inProgress = false;
+			if (this.#closed) await this.cleanupPDFResources();
+			else this.render();
 		}
-		this.close();
 	}
 
 	static #onToggleCollapse(this: ImportPDFApplication, _event: PointerEvent, target: HTMLElement) {
@@ -195,19 +307,17 @@ export class ImportPDFApplication extends foundry.applications.api.HandlebarsApp
 	}
 
 	protected _onClose() {
-		this.cleanupPDFResources();
+		this.#closed = true;
+		this.#previewGeneration++;
+		this.#previewAbort?.abort();
+		this.#previewAbort = undefined;
+		if (!this.object.inProgress) void this.cleanupPDFResources();
 	}
 
 	private cleanupPDFResources() {
-		for (const p of this.object.parseResults) {
-			if (p.type === "success") {
-				p.cleanup();
-			}
-		}
-		if (this.object.destroy) {
-			this.object.destroy();
-		}
+		const { parseResults, destroy } = this.object;
 		this.object.parseResults = [];
 		delete this.object.destroy;
+		return releasePDFResources(parseResults, destroy);
 	}
 }

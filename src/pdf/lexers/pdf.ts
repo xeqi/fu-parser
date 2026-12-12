@@ -5,10 +5,11 @@ import { Image } from "../model/common";
 
 export const tokenizePDF = async (
 	docId: string | URL | TypedArray | ArrayBuffer | DocumentInitParameters,
+	signal?: AbortSignal,
 ): Promise<
 	[<R>(pageNum: number, f: (d: Token[]) => Promise<R>) => Promise<[R, () => boolean]>, () => Promise<void>]
 > => {
-	const doc = await pdfjsLib.getDocument(docId).promise;
+	const doc = await loadPDF(docId, signal);
 
 	return [
 		async <R>(pageNum: number, f: (d: Token[]) => Promise<R>): Promise<[R, () => boolean]> => {
@@ -69,6 +70,35 @@ export const tokenizePDF = async (
 		() => doc.destroy(),
 	];
 };
+
+async function loadPDF(
+	docId: string | URL | TypedArray | ArrayBuffer | DocumentInitParameters,
+	signal?: AbortSignal,
+) {
+	if (signal?.aborted) throw new DOMException("PDF import cancelled", "AbortError");
+	const task = pdfjsLib.getDocument(docId);
+	let onAbort: (() => void) | undefined;
+	const aborted = signal
+		? new Promise<never>((_, reject) => {
+				onAbort = () => reject(new DOMException("PDF import cancelled", "AbortError"));
+				signal.addEventListener("abort", onAbort, { once: true });
+			})
+		: undefined;
+	try {
+		const doc = await (aborted ? Promise.race([task.promise, aborted]) : task.promise);
+		if (signal?.aborted) throw new DOMException("PDF import cancelled", "AbortError");
+		return doc;
+	} catch (error) {
+		try {
+			await task.destroy();
+		} catch (cleanupError) {
+			console.error("Could not release PDF loading task", cleanupError);
+		}
+		throw error;
+	} finally {
+		if (onAbort) signal?.removeEventListener("abort", onAbort);
+	}
+}
 
 function findPreviousTransform(index: number, fnArray: Array<number>, argsArray: Array<any>): number {
 	for (let i = index - 1; i >= 0; i--) {
