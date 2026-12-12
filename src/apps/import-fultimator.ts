@@ -16,6 +16,7 @@ import {
 	PCShield,
 	PCArmor,
 	PCAccessory,
+	equipmentStat,
 } from "../external/fultimator";
 import { ATTR, CATEGORY, FUActor, FUItem, FUActorPC, VehicleFrameFeature } from "../external/project-fu";
 import { DamageType } from "../pdf/model/common";
@@ -502,9 +503,6 @@ const importFultimatorCustomWeapon = async (data: PCCustomWeapon) => {
 };
 
 const importFultimatorShield = async (data: PCShield) => {
-	const defMod = data.defModifier ?? 0;
-	const mDefMod = data.mDefModifier ?? 0;
-	const initMod = data.initModifier ?? 0;
 	const payload: FUItem = {
 		type: "shield" as const,
 		name: data.name !== "" ? data.name : "Unnamed data",
@@ -514,9 +512,9 @@ const importFultimatorShield = async (data: PCShield) => {
 			isMartial: { value: data.martial },
 			quality: { value: "" },
 			isEquipped: { value: false, slot: "" },
-			def: { value: data.def + defMod },
-			mdef: { value: data.mdef + mDefMod },
-			init: { value: data.init + initMod },
+			def: { value: equipmentStat(data.name, "DEF", data.def, data.defModifier) },
+			mdef: { value: equipmentStat(data.name, "M.DEF", data.mdef, data.mDefModifier) },
+			init: { value: equipmentStat(data.name, "INIT", data.init, data.initModifier) },
 			isBehavior: false,
 			weight: { value: 1 },
 		},
@@ -526,16 +524,13 @@ const importFultimatorShield = async (data: PCShield) => {
 };
 
 const importFultimatorArmor = async (data: PCArmor) => {
-	const defMod = data.defModifier ?? 0;
-	const mDefMod = data.mDefModifier ?? 0;
-	const initMod = data.initModifier ?? 0;
 	const payload: FUItem = {
 		type: "armor" as const,
 		name: data.name !== "" ? data.name : "Unnamed Armor",
 		system: {
-			def: { value: data.def + defMod, attribute: "dex" },
-			mdef: { value: data.mdef + mDefMod, attribute: "ins" },
-			init: { value: data.init + initMod },
+			def: { value: equipmentStat(data.name, "DEF", data.def, data.defModifier), attribute: "dex" },
+			mdef: { value: equipmentStat(data.name, "M.DEF", data.mdef, data.mDefModifier), attribute: "ins" },
+			init: { value: equipmentStat(data.name, "INIT", data.init, data.initModifier) },
 			description: parseMarkdown(data.quality || ""),
 			isBehavior: false,
 			cost: { value: data.cost },
@@ -549,16 +544,13 @@ const importFultimatorArmor = async (data: PCArmor) => {
 };
 
 const importFultimatorAccessory = async (data: PCAccessory) => {
-	const defMod = data.defModifier ?? 0;
-	const mDefMod = data.mDefModifier ?? 0;
-	const initMod = data.initModifier ?? 0;
 	const payload: FUItem = {
 		type: "shield" as const,
 		name: data.name !== "" ? data.name : "Unnamed data",
 		system: {
-			def: { value: defMod | 0 },
-			mdef: { value: mDefMod | 0 },
-			init: { value: initMod | 0 },
+			def: { value: equipmentStat(data.name, "DEF", 0, data.defModifier) },
+			mdef: { value: equipmentStat(data.name, "M.DEF", 0, data.mDefModifier) },
+			init: { value: equipmentStat(data.name, "INIT", 0, data.initModifier) },
 			description: parseMarkdown(data.quality || ""),
 			isBehavior: false,
 			cost: { value: data.cost },
@@ -2222,16 +2214,13 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 	});
 
 	const armorItems = (data.armor || []).map((armor): FUItem => {
-		const defMod = armor.defModifier ?? 0;
-		const mDefMod = armor.mDefModifier ?? 0;
-		const initMod = armor.initModifier ?? 0;
 		return {
 			type: "armor" as const,
 			name: armor.name !== "" ? armor.name : "Unnamed Armor",
 			system: {
-				def: { value: armor.def + defMod },
-				mdef: { value: armor.mdef + mDefMod },
-				init: { value: armor.init + initMod },
+				def: { value: equipmentStat(armor.name, "DEF", armor.def, armor.defModifier) },
+				mdef: { value: equipmentStat(armor.name, "M.DEF", armor.mdef, armor.mDefModifier) },
+				init: { value: equipmentStat(armor.name, "INIT", armor.init, armor.initModifier) },
 				description: parseMarkdown(armor.quality || ""),
 				isBehavior: false,
 				cost: { value: armor.cost },
@@ -2243,16 +2232,13 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 	});
 
 	const shieldItems = (data.shields || []).map((shield): FUItem => {
-		const defMod = shield.defModifier ?? 0;
-		const mDefMod = shield.mDefModifier ?? 0;
-		const initMod = shield.initModifier ?? 0;
 		return {
 			type: "shield" as const,
 			name: shield.name !== "" ? shield.name : "Unnamed Shield",
 			system: {
-				def: { value: shield.def + defMod },
-				mdef: { value: shield.mdef + mDefMod },
-				init: { value: shield.init + initMod },
+				def: { value: equipmentStat(shield.name, "DEF", shield.def, shield.defModifier) },
+				mdef: { value: equipmentStat(shield.name, "M.DEF", shield.mdef, shield.mDefModifier) },
+				init: { value: equipmentStat(shield.name, "INIT", shield.init, shield.initModifier) },
 				description: parseMarkdown(shield.quality || ""),
 				isBehavior: false,
 				cost: { value: shield.cost },
@@ -2264,16 +2250,13 @@ const importFultimatorPC = async (data: Player, preferCompendium: boolean = true
 	});
 
 	const accessoryItems = (data.accessories || []).map((accessory): FUItem => {
-		const defMod = accessory.defModifier ?? 0;
-		const mDefMod = accessory.mDefModifier ?? 0;
-		const initMod = accessory.initModifier ?? 0;
 		return {
 			type: "accessory" as const,
 			name: accessory.name !== "" ? accessory.name : "Unnamed accessory",
 			system: {
-				def: { value: defMod },
-				mdef: { value: mDefMod },
-				init: { value: initMod },
+				def: { value: equipmentStat(accessory.name, "DEF", 0, accessory.defModifier) },
+				mdef: { value: equipmentStat(accessory.name, "M.DEF", 0, accessory.mDefModifier) },
+				init: { value: equipmentStat(accessory.name, "INIT", 0, accessory.initModifier) },
 				description: parseMarkdown(accessory.quality || ""),
 				isBehavior: false,
 				cost: { value: accessory.cost },

@@ -112,6 +112,14 @@ export type PCShield = {
 	quality: string;
 };
 
+export function equipmentStat(item: string, stat: string, value: number, modifier = 0): number {
+	const total = value + modifier;
+	if (!Number.isSafeInteger(value) || !Number.isSafeInteger(modifier) || !Number.isSafeInteger(total)) {
+		throw new Error(`Invalid ${stat} for "${item}": expected integers (base: ${value}, modifier: ${modifier}).`);
+	}
+	return total;
+}
+
 export type Affinities =
 	| ""
 	| "rs"
