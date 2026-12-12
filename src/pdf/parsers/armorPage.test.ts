@@ -4,6 +4,7 @@ import { flatMap, isResult } from "./lib";
 import { Token } from "../lexers/token";
 import { imageToken, stringToken, watermark } from "../arbs/output";
 import { armorPage } from "./armorPage";
+import { parseArmor } from "../item-parsers/armor-parser";
 import { Armor } from "../model/armor";
 import { Image } from "../model/common";
 import { prettifyStrings } from "../parsers-commons";
@@ -54,4 +55,22 @@ test("parses generated", () => {
 			expect(successful.length).toBe(1);
 		}),
 	);
+});
+
+const armorRow = (def: string, mdef: string, init: string) => ({
+	image: imageToken({ width: 0, height: 0 } as Image),
+	strings: ["Armor", "100 z", def, mdef, init, "No Quality."].map((s) => stringToken(s)),
+});
+
+test("item parser reads typeset minus signs as negative integers", () => {
+	const armor = parseArmor(armorRow("DEX size +1", "INS size", "−2"));
+	expect([armor.def, armor.mdef, armor.init]).toEqual([1, 0, -2]);
+	const negativeDefenses = parseArmor(armorRow("DEX size −2", "INS die -1", "–"));
+	expect([negativeDefenses.def, negativeDefenses.mdef, negativeDefenses.init]).toEqual([-2, -1, 0]);
+});
+
+test("item parser fails the row instead of passing non-integer defenses to Foundry", () => {
+	expect(() => parseArmor(armorRow("DEX shape +1", "INS size", "-1"))).toThrow(/DEF.*DEX shape/);
+	expect(() => parseArmor(armorRow("11", "INS size", "Initiative"))).toThrow(/INIT/);
+	expect(() => parseArmor(armorRow("11", "INS size", " "))).toThrow(/INIT/);
 });

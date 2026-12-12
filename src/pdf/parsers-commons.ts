@@ -4,7 +4,26 @@ export const isMartial = (token: StringToken) =>
 	(token.font.includes("BasicShapes1") && token.string === "E") ||
 	(token.font.includes("Type3") && token.string === "W");
 export const isDash = (s: string) => s === "-" || s === "–" || s === "—";
-export const convertDashOrNumber = (s: string) => (isDash(s) ? 0 : Number(s));
+// Typeset minus signs (U+2212, en/em dash) would otherwise make Number() return NaN.
+export const toNumber = (s: string) => {
+	const value = s.trim();
+	return value === "" ? NaN : Number(value.replace(/^[−–—](?=\d)/, "-"));
+};
+export const convertDashOrNumber = (s: string) => (isDash(s) ? 0 : toNumber(s));
+
+// Foundry rejects non-integer def/mdef/init, so an unexpected cell must fail the page instead of the import.
+export const integerStat = (
+	item: string,
+	stat: string,
+	raw: string | undefined,
+	convert: (s: string) => number,
+): number => {
+	const value = raw === undefined ? NaN : convert(raw);
+	if (!Number.isInteger(value)) {
+		throw new Error(`Unexpected ${stat} for ${item}: "${raw}"`);
+	}
+	return value;
+};
 
 export const convertCosts = (s: string) => {
 	if (s.endsWith(" z")) {
