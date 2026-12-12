@@ -142,10 +142,11 @@ export const saveWeaponModules = async (
 	if (folder) {
 		for (const data of weaponModules) {
 			const titleCaseName = toTitleCase(data.name);
-			const saved = await saveImage(data.image, toKebabCase(data.name) + ".png", imagePath);
-			if (saved && Object.keys(saved).length != 0) {
+			const src = await saveImage(data.image, toKebabCase(data.name) + ".png", imagePath);
+			if (src) {
 				const payload: FUItem = weaponModuleToFuItem(data, imagePath, folder._id, source);
 				payload.name = titleCaseName;
+				payload.img = src;
 				await Item.create(payload);
 			}
 		}
